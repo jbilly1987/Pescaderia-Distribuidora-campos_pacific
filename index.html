@@ -1640,7 +1640,7 @@ async function tnAutoSync(){try{localStorage.removeItem('pesc_autosync')}catch(e
 window.addEventListener('load',()=>setTimeout(async()=>{try{if(!localStorage.getItem('pesc_autosync')||!window.firebase||typeof LIC_ON==='undefined'||!LIC_ON||!licLoad())return;fbReady();const u=await new Promise(r=>{const off=firebase.auth().onAuthStateChanged(x=>{off();r(x)})});if(u)await tnAutoSync();else localStorage.removeItem('pesc_autosync')}catch(e){}},2500));
 
 /* ===== fix45: aviso y aplicacion de actualizaciones (todos los clientes) ===== */
-const BUILD='20261129-0552';
+const BUILD='20261129-0609';
 function updBanner(v){if(document.getElementById('updBar'))return;const d=document.createElement('div');d.id='updBar';d.setAttribute('role','alert');
  d.style.cssText='position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:99999;max-width:460px;margin:0 auto;background:#0f6e8c;color:#fff;border-radius:14px;padding:12px 14px;box-shadow:0 8px 28px rgba(0,0,0,.35);font:600 14px/1.35 system-ui,sans-serif;display:flex;gap:10px;align-items:center;flex-wrap:wrap';
  d.innerHTML='<span style="flex:1;min-width:180px">🔄 Hay una versión nueva del sistema.<br><small style="font-weight:400;opacity:.9">Si tiene una venta a medias, termínela y luego actualice.</small></span><button id="updGo" style="background:#f5c20c;color:#14232d;border:0;border-radius:9px;padding:9px 14px;font:700 14px system-ui,sans-serif">Actualizar ahora</button><button id="updLater" style="background:transparent;color:#fff;border:1px solid rgba(255,255,255,.5);border-radius:9px;padding:9px 12px;font:600 13px system-ui,sans-serif">Después</button>';
@@ -5022,5 +5022,41 @@ addEventListener('online',()=>updCheck2());
 (function(){try{const last=localStorage.getItem('pesc_lastbuild');localStorage.setItem('pesc_lastbuild',BUILD);if(!last||last===BUILD)return;
  const show=()=>{if(document.getElementById('updOk'))return;const d=document.createElement('div');d.id='updOk';d.setAttribute('role','status');d.innerHTML='<span style="flex:1">✅ El sistema se actualizó a la versión nueva.<br><small style="font-weight:400;opacity:.9">Versión '+String(BUILD).replace(/^(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})$/,'$3/$2/$1')+'</small></span><button type="button">Listo</button>';d.querySelector('button').onclick=()=>d.remove();document.body.appendChild(d);setTimeout(()=>{try{d.remove()}catch(e){}},9000)};
  setTimeout(show,2500)}catch(e){}})();
+
+/* fix206: respaldo SOLO de productos (para pasarlos a otro sistema) e importar productos */
+function prbCard(){if(!isBoss())return '';return '<div class="card" id="prbCard"><h2>📦 Respaldo de productos</h2><p class="sub" style="margin-top:4px">Guarde todos sus productos (nombres, SKU, categorías, precios, cajas, fotos y dibujos) en un archivo, para pasarlos a otro sistema o tenerlos de reserva. No lleva ventas, clientes ni dinero.</p><div class="actions"><button class="tag keep" onclick="prbSave()">⬇️ Guardar respaldo de productos</button><button class="secondary keep" onclick="prbPick()">📥 Pasar productos desde un respaldo</button></div></div>'}
+async function prbSave(){try{const P={};let nf=0;for(const p of db.products){if(!p.ph)continue;let x=PH.mem[p.id];if(!(x&&x.d)&&STORE.idb){try{x=await idbGet('ph_'+p.id)}catch(e){}}if(x&&x.d){P[p.id]={v:x.v,d:x.d,t:x.t?1:0};nf++}}
+ const out={__kind:'pesc-productos',__meta:{date:today(),time:nowTime(),by:(me&&me.name)||'',business:db.settings.business||'',count:db.products.length,photos:nf},priceLists:db.settings.priceLists||[],categories:[...new Set(db.products.map(p=>p.category).filter(Boolean))],products:db.products.map(p=>clone(p)),photos:P};
+ const name='productos-'+(String(db.settings.business||'pescaderia').normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^A-Za-z0-9]+/g,'-').replace(/^-|-$/g,'').toLowerCase()||'pescaderia')+'-'+today()+'.json',blob=new Blob([JSON.stringify(out)],{type:'application/json'});
+ await saveBlob(name,blob);logA('📦 Guardó respaldo de productos',db.products.length+' productos');save();notify('✅ Respaldo guardado: '+db.products.length+' productos'+(nf?' con '+nf+' fotos':'')+' (en Descargas)')}catch(e){aviso('No se pudo guardar el respaldo de productos: '+(e.message||e))}}
+function prbPick(){if(!isBoss())return;const i=document.createElement('input');i.type='file';i.accept='.json,application/json';i.onchange=()=>{const f=i.files[0];if(f)prbRead(f)};i.click()}
+function prbKey(s){return String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/\s+/g,' ').trim()}
+async function prbRead(f){let x;try{x=JSON.parse(await f.text())}catch(e){return aviso('Ese archivo no se pudo leer. Escoja un respaldo de productos (.json).')}
+ /* también acepta un respaldo completo del sistema: solo toma los productos */
+ const full=!x.__kind&&Array.isArray(x.products)&&Array.isArray(x.sales);const L=Array.isArray(x.products)?x.products:null;if(!L||!(x.__kind==='pesc-productos'||full))return aviso('Ese archivo no es un respaldo de productos del sistema.');
+ const P=(full?x.__photos:x.photos)||{};
+ const bySku={},byName={};db.products.forEach(p=>{const c=prbKey(p.code);if(c)bySku[c]=p;byName[prbKey(p.name)]=p});
+ const plan=L.map(q=>({q,old:(prbKey(q.code)&&bySku[prbKey(q.code)])||byName[prbKey(q.name)]||null}));const nNew=plan.filter(r=>!r.old).length,nOld=plan.length-nNew;
+ const M=x.__meta||{};
+ $('#dlgBody').innerHTML='<h2>📥 Pasar productos</h2><p class="sub">Archivo'+(M.business?' de <b>'+esc(M.business)+'</b>':'')+(M.date?' del '+esc(fmtDate(M.date)):'')+': <b>'+L.length+'</b> productos.</p><div class="notice" style="margin:10px 0">🆕 <b>'+nNew+'</b> nuevos · 🔁 <b>'+nOld+'</b> ya existen aquí (mismo SKU o nombre)</div>'
+  +'<label style="display:flex;gap:10px;align-items:center;margin:8px 0"><input type="checkbox" id="prbUpd" '+(nOld?'checked':'disabled')+' style="width:20px;height:20px"> Actualizar los que ya existen (precios, categoría, cajas, foto)</label>'
+  +'<label style="display:flex;gap:10px;align-items:center;margin:8px 0"><input type="checkbox" id="prbStk" style="width:20px;height:20px"> Traer también las existencias (cantidad en inventario)</label>'
+  +'<label style="display:flex;gap:10px;align-items:center;margin:8px 0"><input type="checkbox" id="prbCost" checked style="width:20px;height:20px"> Traer los costos de compra</label>'
+  +'<p class="sub" style="font-size:12.5px">No se borra ningún producto de este sistema. Antes de pasar se guarda una copia automática por si quiere deshacer.</p><div class="actions" style="justify-content:flex-end"><button class="secondary" onclick="document.getElementById(\'dlg\').classList.remove(\'on\')">Cancelar</button><button class="tag" id="prbGo">Pasar productos</button></div>';
+ document.getElementById('dlg').classList.add('on');
+ document.getElementById('prbGo').onclick=async()=>{const upd=document.getElementById('prbUpd').checked,stk=document.getElementById('prbStk').checked,cost=document.getElementById('prbCost').checked;
+  try{await bklSave('antes')}catch(e){}
+  const pl=Array.isArray(x.priceLists)?x.priceLists:(full&&x.settings&&x.settings.priceLists)||[];if(pl.length>(db.settings.priceLists||[]).length){db.settings.priceLists=[...(db.settings.priceLists||[]),...pl.slice((db.settings.priceLists||[]).length)]}
+  const used=new Set(db.products.map(p=>String(p.code||'').trim().toLowerCase()).filter(Boolean));let a=0,u=0,nf=0;
+  for(const r of plan){const q=clone(r.q),srcId=q.id;delete q.__x;
+   if(!stk)q.stock=r.old?r.old.stock:0;if(!cost)q.cost=r.old?r.old.cost:0;
+   let target;if(r.old){if(!upd)continue;const keep={id:r.old.id,stock:r.old.stock};Object.assign(r.old,q,{id:keep.id});if(!stk)r.old.stock=keep.stock;target=r.old;u++}
+   else{q.id=uid();if(q.code&&used.has(String(q.code).trim().toLowerCase()))q.code='';if(q.code)used.add(String(q.code).trim().toLowerCase());db.products.push(q);target=q;a++}
+   const ph=P[srcId];if(ph&&ph.d){const v=Date.now()+nf;const o={v,d:ph.d,t:ph.t?1:0};PH.mem[target.id]=o;target.ph=v;try{if(STORE.idb)await idbPut('ph_'+target.id,o)}catch(e){}phQset([...phQ(),target.id]);nf++}else if(r.old&&upd&&!ph){/* conserva su foto */}
+   else if(!r.old){delete target.ph}}
+  if(nf)setTimeout(()=>{try{phFlush()}catch(e){}},1500);
+  try{if(db.settings.almShared)almLink()}catch(e){}
+  logA('📥 Pasó productos desde un respaldo',a+' nuevos, '+u+' actualizados');save();document.getElementById('dlg').classList.remove('on');render('productos');aviso('✅ Listo: '+a+' productos nuevos'+(u?' y '+u+' actualizados':'')+(nf?' ('+nf+' fotos)':'')+'.')}}
+{const _pr=postRender;postRender=function(){const r=_pr.apply(this,arguments);try{if(currentPage==='productos'&&!document.getElementById('prbCard')){const h=prbCard();if(h){const v=document.getElementById('view');const eb=v&&v.querySelector('.exportbar');if(eb)eb.insertAdjacentHTML('beforebegin',h);else if(v)v.insertAdjacentHTML('beforeend',h)}}}catch(e){}return r}}
 (async()=>{await bootStore();syncLoadMeta();await load();gate();if(document.readyState==='complete')syncStart();else window.addEventListener('load',()=>syncStart());setTimeout(lowCheck,3500);setTimeout(backupCheck,9000);setInterval(backupCheck,900000);setTimeout(cobroCheck,6500);setTimeout(fixedRun,4000);setInterval(fixedRun,3600000);setTimeout(resumenCheck,12000);setInterval(resumenCheck,900000);try{themeTick();setInterval(themeTick,60000)}catch(e){}setTimeout(fxApply,3000);setInterval(fxApply,10800000);setTimeout(expCheck,8500);setInterval(expCheck,900000);setTimeout(badgeCobro,2500);setInterval(badgeCobro,300000);setInterval(cobroCheck,900000);setTimeout(cbkRun,25000);setInterval(cbkRun,1800000)})();
 </script></body></html>
