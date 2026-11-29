@@ -1640,7 +1640,7 @@ async function tnAutoSync(){try{localStorage.removeItem('pesc_autosync')}catch(e
 window.addEventListener('load',()=>setTimeout(async()=>{try{if(!localStorage.getItem('pesc_autosync')||!window.firebase||typeof LIC_ON==='undefined'||!LIC_ON||!licLoad())return;fbReady();const u=await new Promise(r=>{const off=firebase.auth().onAuthStateChanged(x=>{off();r(x)})});if(u)await tnAutoSync();else localStorage.removeItem('pesc_autosync')}catch(e){}},2500));
 
 /* ===== fix45: aviso y aplicacion de actualizaciones (todos los clientes) ===== */
-const BUILD='20261129-0410';
+const BUILD='20261129-0428';
 function updBanner(v){if(document.getElementById('updBar'))return;const d=document.createElement('div');d.id='updBar';d.setAttribute('role','alert');
  d.style.cssText='position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:99999;max-width:460px;margin:0 auto;background:#0f6e8c;color:#fff;border-radius:14px;padding:12px 14px;box-shadow:0 8px 28px rgba(0,0,0,.35);font:600 14px/1.35 system-ui,sans-serif;display:flex;gap:10px;align-items:center;flex-wrap:wrap';
  d.innerHTML='<span style="flex:1;min-width:180px">🔄 Hay una versión nueva del sistema.<br><small style="font-weight:400;opacity:.9">Si tiene una venta a medias, termínela y luego actualice.</small></span><button id="updGo" style="background:#f5c20c;color:#14232d;border:0;border-radius:9px;padding:9px 14px;font:700 14px system-ui,sans-serif">Actualizar ahora</button><button id="updLater" style="background:transparent;color:#fff;border:1px solid rgba(255,255,255,.5);border-radius:9px;padding:9px 12px;font:600 13px system-ui,sans-serif">Después</button>';
@@ -4994,12 +4994,12 @@ function lgSwap(fn,png){return function(){const hd=png?lgPng():lgHD();if(!hd||!d
 {const st=document.createElement('style');st.id='navRoomCss';st.textContent='#nav{min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}#nav>button,#nav>a{flex-shrink:0!important;min-height:40px}';document.head.appendChild(st)}
 
 /* fix204: la barra de arriba siempre en un solo renglón en PC/tableta: si no cabe, primero oculta el texto del faro y luego el de los botones (quedan los íconos) */
-let QT_KEY='',QT_IN=0;
+let QT_KEY='',QT_IN=0,QT_T=0;
 {const st=document.createElement('style');st.textContent='body.qt1 #connection>:not(svg){display:none!important}body.qt1 #connection{padding-left:8px!important;padding-right:8px!important}body.qt2 #qNav>button>span{display:none!important}body.qt2 #qNav>button{padding-left:12px!important;padding-right:12px!important}body.qt3 #menuBtn .mu{display:none!important}';document.head.appendChild(st)}
 {const _q=qOneLine;qOneLine=function(){if(QT_IN)return;QT_IN=1;try{const b=document.body,c=document.getElementById('connection'),n=document.getElementById('qNav');
  const key=innerWidth+'|'+b.classList.contains('navdrawer')+'|'+(n?n.children.length+n.textContent:'')+'|'+(c?c.textContent.length:'')+'|'+(document.getElementById('qSlotBell')||{}).childElementCount;
- if(key===QT_KEY){if(QONE_BAD&&innerWidth<=QONE_BAD&&!b.classList.contains('qone')){}else{_q.apply(this,arguments);return}}
- QT_KEY=key;let lvl=0;const set=l=>{b.classList.toggle('qt1',l>=1);b.classList.toggle('qt2',l>=2);b.classList.toggle('qt3',l>=3)};
+ if(key===QT_KEY||Date.now()-(QT_T||0)<1500){if(b.classList.contains('qone'))_q.apply(this,arguments);return}
+ QT_KEY=key;QT_T=Date.now();let lvl=0;const set=l=>{b.classList.toggle('qt1',l>=1);b.classList.toggle('qt2',l>=2);b.classList.toggle('qt3',l>=3)};
  for(lvl=0;lvl<=3;lvl++){set(lvl);QONE_BAD=0;_q.apply(this,arguments);if(b.classList.contains('qone')||innerWidth<760||!b.classList.contains('navdrawer'))break}
  if(!b.classList.contains('qone'))set(0)}catch(e){}finally{QT_IN=0}}}
 setTimeout(qOneLine,1200);
