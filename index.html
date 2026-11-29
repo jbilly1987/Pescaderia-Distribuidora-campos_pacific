@@ -1640,7 +1640,7 @@ async function tnAutoSync(){try{localStorage.removeItem('pesc_autosync')}catch(e
 window.addEventListener('load',()=>setTimeout(async()=>{try{if(!localStorage.getItem('pesc_autosync')||!window.firebase||typeof LIC_ON==='undefined'||!LIC_ON||!licLoad())return;fbReady();const u=await new Promise(r=>{const off=firebase.auth().onAuthStateChanged(x=>{off();r(x)})});if(u)await tnAutoSync();else localStorage.removeItem('pesc_autosync')}catch(e){}},2500));
 
 /* ===== fix45: aviso y aplicacion de actualizaciones (todos los clientes) ===== */
-const BUILD='20261129-1913';
+const BUILD='20261129-1914';
 function updBanner(v){if(document.getElementById('updBar'))return;const d=document.createElement('div');d.id='updBar';d.setAttribute('role','alert');
  d.style.cssText='position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:99999;max-width:460px;margin:0 auto;background:#0f6e8c;color:#fff;border-radius:14px;padding:12px 14px;box-shadow:0 8px 28px rgba(0,0,0,.35);font:600 14px/1.35 system-ui,sans-serif;display:flex;gap:10px;align-items:center;flex-wrap:wrap';
  d.innerHTML='<span style="flex:1;min-width:180px">🔄 Hay una versión nueva del sistema.<br><small style="font-weight:400;opacity:.9">Si tiene una venta a medias, termínela y luego actualice.</small></span><button id="updGo" style="background:#f5c20c;color:#14232d;border:0;border-radius:9px;padding:9px 14px;font:700 14px system-ui,sans-serif">Actualizar ahora</button><button id="updLater" style="background:transparent;color:#fff;border:1px solid rgba(255,255,255,.5);border-radius:9px;padding:9px 12px;font:600 13px system-ui,sans-serif">Después</button>';
@@ -5106,11 +5106,15 @@ async function micState(){try{if(navigator.permissions&&navigator.permissions.qu
 async function micAsk(silent){if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){if(!silent)aviso('Este aparato o navegador no permite usar el micrófono aquí.');return false}
  try{const s=await navigator.mediaDevices.getUserMedia({audio:true});s.getTracks().forEach(t=>t.stop());try{if('Notification' in window&&Notification.permission==='default')await Notification.requestPermission()}catch(e){}if(!silent)notify('✅ Micrófono permitido. Ya puede llamar.');micPaint();return true}
  catch(e){if(!silent)aviso(micWhy(e));micPaint();return false}}
-async function micPaint(){try{if(currentPage!=='mensajes')return;const st=await micState();let b=document.getElementById('micBar');const host=document.getElementById('chw');if(!host)return;
- const notif=('Notification' in window)?Notification.permission:'granted';
- if(st==='granted'&&notif!=='default'){if(b)b.remove();return}
+async function micPaint(){try{if(currentPage!=='mensajes')return;const host=document.getElementById('chw');let b=document.getElementById('micBar');const rm=()=>{if(b)b.remove()};if(!host)return rm();
+ const st=await micState();let hasMic=true;try{const dv=await navigator.mediaDevices.enumerateDevices();hasMic=dv.some(d=>d.kind==='audioinput')}catch(e){}
+ /* solo sale cuando de verdad falta el permiso; sin micrófono conectado o ya permitido, no se muestra */
+ let hid=false;try{hid=sessionStorage.getItem('pesc_micbar_x')==='1'}catch(e){}
+ if(st==='granted'||!hasMic||hid)return rm();
  if(!b){b=document.createElement('div');b.id='micBar';b.style.cssText='display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 10px;padding:10px 14px;border-radius:14px;border:1px solid var(--line);background:var(--paper)';host.parentNode.insertBefore(b,host)}
- let hasMic=true;try{const dv=await navigator.mediaDevices.enumerateDevices();hasMic=dv.some(d=>d.kind==='audioinput')}catch(e){}if(!hasMic){b.innerHTML='<span style="flex:1;min-width:200px">🎤 Este aparato <b>no tiene micrófono</b> conectado. Conecte audífonos con micrófono para poder llamar.</span>';return}b.innerHTML='<span style="flex:1;min-width:200px">'+(st==='denied'?'🎤 El micrófono está <b>bloqueado</b>. Sin él no se puede llamar.':'🎤 Para hacer y recibir llamadas, permita el micrófono y los avisos.')+'</span><button class="tag keep" onclick="micAsk()">'+(st==='denied'?'¿Cómo lo desbloqueo?':'Permitir micrófono')+'</button>'}catch(e){}}
+ b.innerHTML='<span style="flex:1;min-width:200px">'+(st==='denied'?'🎤 El micrófono está <b>bloqueado</b>. Sin él no se puede llamar.':'🎤 Para hacer y recibir llamadas, permita el micrófono.')+'</span><button class="tag keep" onclick="micAsk()">'+(st==='denied'?'¿Cómo lo desbloqueo?':'Permitir micrófono')+'</button><button class="secondary small keep" title="Cerrar" aria-label="Cerrar" onclick="try{sessionStorage.setItem(\'pesc_micbar_x\',\'1\')}catch(e){}this.parentNode.remove()">✕</button>'}catch(e){}}
+try{navigator.permissions.query({name:'microphone'}).then(r=>{r.onchange=()=>micPaint()})}catch(e){}
+try{navigator.mediaDevices.addEventListener('devicechange',()=>micPaint())}catch(e){}
 let MIC_AUTO=0;
 document.addEventListener('pointerdown',async()=>{if(MIC_AUTO||currentPage!=='mensajes')return;MIC_AUTO=1;if(await micState()==='prompt')micAsk(true)},true);
 {const _pr=postRender;postRender=function(){const r=_pr.apply(this,arguments);if(currentPage==='mensajes')setTimeout(micPaint,0);return r}}
