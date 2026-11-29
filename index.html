@@ -1640,7 +1640,7 @@ async function tnAutoSync(){try{localStorage.removeItem('pesc_autosync')}catch(e
 window.addEventListener('load',()=>setTimeout(async()=>{try{if(!localStorage.getItem('pesc_autosync')||!window.firebase||typeof LIC_ON==='undefined'||!LIC_ON||!licLoad())return;fbReady();const u=await new Promise(r=>{const off=firebase.auth().onAuthStateChanged(x=>{off();r(x)})});if(u)await tnAutoSync();else localStorage.removeItem('pesc_autosync')}catch(e){}},2500));
 
 /* ===== fix45: aviso y aplicacion de actualizaciones (todos los clientes) ===== */
-const BUILD='20261129-0609';
+const BUILD='20261129-0623';
 function updBanner(v){if(document.getElementById('updBar'))return;const d=document.createElement('div');d.id='updBar';d.setAttribute('role','alert');
  d.style.cssText='position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:99999;max-width:460px;margin:0 auto;background:#0f6e8c;color:#fff;border-radius:14px;padding:12px 14px;box-shadow:0 8px 28px rgba(0,0,0,.35);font:600 14px/1.35 system-ui,sans-serif;display:flex;gap:10px;align-items:center;flex-wrap:wrap';
  d.innerHTML='<span style="flex:1;min-width:180px">🔄 Hay una versión nueva del sistema.<br><small style="font-weight:400;opacity:.9">Si tiene una venta a medias, termínela y luego actualice.</small></span><button id="updGo" style="background:#f5c20c;color:#14232d;border:0;border-radius:9px;padding:9px 14px;font:700 14px system-ui,sans-serif">Actualizar ahora</button><button id="updLater" style="background:transparent;color:#fff;border:1px solid rgba(255,255,255,.5);border-radius:9px;padding:9px 12px;font:600 13px system-ui,sans-serif">Después</button>';
@@ -4695,7 +4695,7 @@ addEventListener('popstate',()=>{if(OVB.ign>0){OVB.ign--;return}if(OVB.prev>0){O
 /* fix187: en tableta, Ventas como en el celular (productos a lo ancho, barra Cobrar abajo y la venta en un panel). Se puede volver a «venta al lado». */
 function pbmOn(){try{return localStorage.getItem('pesc_posmode')!=='side'}catch(e){return true}}
 function pbmApply(){document.body.classList.toggle('pbm',pbmOn())}
-function pbmToggle(){try{localStorage.setItem('pesc_posmode',pbmOn()?'side':'bar')}catch(e){}pbmApply();try{posClose()}catch(e){}render('ventas');notify(pbmOn()?'📱 Ventas con barra de cobrar abajo.':'🧾 Ventas con la venta al lado.')}
+function pbmToggle(){try{localStorage.setItem('pesc_posmode',pbmOn()?'side':'bar')}catch(e){}pbmApply();try{posClose()}catch(e){}try{alSheetClose(true)}catch(e){}render(currentPage==='almacen'?'almacen':'ventas');notify(pbmOn()?'📱 Barra abajo en Ventas, Traslado y Devolución.':'🧾 La factura al lado en Ventas, Traslado y Devolución.')}
 pbmApply();
 {const _po=posOpen;posOpen=function(){const r=_po.apply(this,arguments);if(innerWidth>760&&pbmOn()&&!document.getElementById('posBack')){const d=document.createElement('div');d.id='posBack';d.onclick=()=>posClose();document.body.appendChild(d)}return r}}
 {const _pc=posClose;posClose=function(){const r=_pc.apply(this,arguments);const d=document.getElementById('posBack');if(d)d.remove();return r}}
@@ -5029,11 +5029,31 @@ async function prbSave(){try{const P={};let nf=0;for(const p of db.products){if(
  const out={__kind:'pesc-productos',__meta:{date:today(),time:nowTime(),by:(me&&me.name)||'',business:db.settings.business||'',count:db.products.length,photos:nf},priceLists:db.settings.priceLists||[],categories:[...new Set(db.products.map(p=>p.category).filter(Boolean))],products:db.products.map(p=>clone(p)),photos:P};
  const name='productos-'+(String(db.settings.business||'pescaderia').normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^A-Za-z0-9]+/g,'-').replace(/^-|-$/g,'').toLowerCase()||'pescaderia')+'-'+today()+'.json',blob=new Blob([JSON.stringify(out)],{type:'application/json'});
  await saveBlob(name,blob);logA('📦 Guardó respaldo de productos',db.products.length+' productos');save();notify('✅ Respaldo guardado: '+db.products.length+' productos'+(nf?' con '+nf+' fotos':'')+' (en Descargas)')}catch(e){aviso('No se pudo guardar el respaldo de productos: '+(e.message||e))}}
-function prbPick(){if(!isBoss())return;const i=document.createElement('input');i.type='file';i.accept='.json,application/json';i.onchange=()=>{const f=i.files[0];if(f)prbRead(f)};i.click()}
+function prbPick(){if(!isBoss())return;const i=document.createElement('input');i.type='file';i.accept='.json,application/json,.txt,.xlsx,.xls,.csv,.ods,.gz,*/*';i.onchange=()=>{const f=i.files[0];if(f)prbRead(f)};i.click()}
 function prbKey(s){return String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/\s+/g,' ').trim()}
-async function prbRead(f){let x;try{x=JSON.parse(await f.text())}catch(e){return aviso('Ese archivo no se pudo leer. Escoja un respaldo de productos (.json).')}
+async function prbLoad(f){const buf=new Uint8Array(await f.arrayBuffer());
+ /* comprimido (gzip) */
+ let bytes=buf;if(buf[0]===0x1f&&buf[1]===0x8b&&typeof DecompressionStream!=='undefined'){try{bytes=new Uint8Array(await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())}catch(e){}}
+ /* Excel (xlsx = PK.., xls = D0CF..) o CSV */
+ const isZip=bytes[0]===0x50&&bytes[1]===0x4b,isOle=bytes[0]===0xd0&&bytes[1]===0xcf,nm=(f.name||'').toLowerCase();
+ if(isZip||isOle||/\.(xlsx|xls|ods|csv)$/.test(nm)){if(!window.XLSX)throw Error('El lector de Excel necesita internet y todavía no cargó. Intente de nuevo en unos segundos.');return prbFromXls(XLSX.read(bytes,{type:'array'}))}
+ let t=new TextDecoder().decode(bytes).replace(/^﻿/,'').trim();
+ try{return JSON.parse(t)}catch(e){const a=t.indexOf('{'),b=t.lastIndexOf('}');if(a>=0&&b>a){try{return JSON.parse(t.slice(a,b+1))}catch(e2){}}throw Error('no json')}}
+function prbFromXls(wb){let best=null;for(const sn of wb.SheetNames){const A=XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,defval:'',raw:true});for(let h=0;h<Math.min(12,A.length);h++){const cols=A[h].map(c=>invCol(c));if(cols.includes('name')){if(!best||(/product/i.test(sn)))best={A,h,cols};break}}if(best&&/product/i.test(sn))break}
+ if(!best)throw Error('Ese Excel no tiene la columna «Producto» (o «Nombre»).');
+ const {A,h,cols}=best,head=A[h];const pi=[];cols.forEach((c,i)=>{if(c==='price')pi.push(i)});
+ /* listas de precios: columnas entre «Unidad» y «Costo» (como sale al exportar Productos) */
+ const iu=cols.indexOf('unit'),ic=cols.indexOf('cost');if(!pi.length&&iu>=0&&ic>iu+1){for(let i=iu+1;i<ic;i++)pi.push(i)}
+ const num=v=>{const n=invNum(v);return n==null||isNaN(n)?0:n};const out=[];
+ for(let r=h+1;r<A.length;r++){const R=A[r],g=k=>{const i=cols.indexOf(k);return i>=0?R[i]:''};const name=String(g('name')||'').trim();if(!name)continue;
+  const prices=pi.map(i=>num(R[i]));const u=invNorm(g('unit'));const p={id:'xl'+r,name,code:String(g('code')||'').trim(),category:String(g('cat')||'').trim()||'Otros',unit:/^(u|unidad|und|pz|pieza)/.test(u)?'unidad':'kg',price:prices[0]||0,prices:prices.length?prices:[0],cost:num(g('cost')),stock:num(g('stock')),min:num(g('min'))};
+  const bq=num(g('bq')),bp=num(g('bp'));if(bq>0&&bp>0)p.pres=[{n:'Caja',q:bq,p:bp,c:num(g('bc'))||undefined}];out.push(p)}
+ if(!out.length)throw Error('El Excel no trae productos debajo de los títulos.');
+ return {__kind:'pesc-productos',__meta:{business:'Excel',count:out.length},priceLists:pi.map(i=>String(head[i]||'').trim()).filter(Boolean),products:out,photos:{}}}
+async function prbRead(f){let x;try{x=await prbLoad(f)}catch(e){return aviso(e&&e.message&&e.message!=='no json'?e.message:'Ese archivo no se pudo leer. Escoja un respaldo de productos o un respaldo completo del sistema (.json), o un Excel de productos.')}
+ if(x&&!Array.isArray(x.products)){const inner=(x.db&&x.db.products&&x.db)||(x.data&&x.data.products&&x.data)||(Array.isArray(x)&&{products:x});if(inner)x={...inner,__photos:x.__photos||inner.__photos,__meta:x.__meta||inner.__meta}}
  /* también acepta un respaldo completo del sistema: solo toma los productos */
- const full=!x.__kind&&Array.isArray(x.products)&&Array.isArray(x.sales);const L=Array.isArray(x.products)?x.products:null;if(!L||!(x.__kind==='pesc-productos'||full))return aviso('Ese archivo no es un respaldo de productos del sistema.');
+ const full=!x.__kind&&Array.isArray(x.products);const L=Array.isArray(x.products)?x.products.filter(q=>q&&q.name):null;if(!L||!L.length)return aviso('En ese archivo no encontré productos.');
  const P=(full?x.__photos:x.photos)||{};
  const bySku={},byName={};db.products.forEach(p=>{const c=prbKey(p.code);if(c)bySku[c]=p;byName[prbKey(p.name)]=p});
  const plan=L.map(q=>({q,old:(prbKey(q.code)&&bySku[prbKey(q.code)])||byName[prbKey(q.name)]||null}));const nNew=plan.filter(r=>!r.old).length,nOld=plan.length-nNew;
@@ -5049,7 +5069,7 @@ async function prbRead(f){let x;try{x=JSON.parse(await f.text())}catch(e){return
   const pl=Array.isArray(x.priceLists)?x.priceLists:(full&&x.settings&&x.settings.priceLists)||[];if(pl.length>(db.settings.priceLists||[]).length){db.settings.priceLists=[...(db.settings.priceLists||[]),...pl.slice((db.settings.priceLists||[]).length)]}
   const used=new Set(db.products.map(p=>String(p.code||'').trim().toLowerCase()).filter(Boolean));let a=0,u=0,nf=0;
   for(const r of plan){const q=clone(r.q),srcId=q.id;delete q.__x;
-   if(!stk)q.stock=r.old?r.old.stock:0;if(!cost)q.cost=r.old?r.old.cost:0;
+   if(!stk)q.stock=r.old?r.old.stock:0;if(!cost)q.cost=r.old?r.old.cost:0;q.cost=+q.cost||0;q.stock=+q.stock||0;if(!Array.isArray(q.prices))q.prices=[+q.price||0];
    let target;if(r.old){if(!upd)continue;const keep={id:r.old.id,stock:r.old.stock};Object.assign(r.old,q,{id:keep.id});if(!stk)r.old.stock=keep.stock;target=r.old;u++}
    else{q.id=uid();if(q.code&&used.has(String(q.code).trim().toLowerCase()))q.code='';if(q.code)used.add(String(q.code).trim().toLowerCase());db.products.push(q);target=q;a++}
    const ph=P[srcId];if(ph&&ph.d){const v=Date.now()+nf;const o={v,d:ph.d,t:ph.t?1:0};PH.mem[target.id]=o;target.ph=v;try{if(STORE.idb)await idbPut('ph_'+target.id,o)}catch(e){}phQset([...phQ(),target.id]);nf++}else if(r.old&&upd&&!ph){/* conserva su foto */}
@@ -5058,5 +5078,20 @@ async function prbRead(f){let x;try{x=JSON.parse(await f.text())}catch(e){return
   try{if(db.settings.almShared)almLink()}catch(e){}
   logA('📥 Pasó productos desde un respaldo',a+' nuevos, '+u+' actualizados');save();document.getElementById('dlg').classList.remove('on');render('productos');aviso('✅ Listo: '+a+' productos nuevos'+(u?' y '+u+' actualizados':'')+(nf?' ('+nf+' fotos)':'')+'.')}}
 {const _pr=postRender;postRender=function(){const r=_pr.apply(this,arguments);try{if(currentPage==='productos'&&!document.getElementById('prbCard')){const h=prbCard();if(h){const v=document.getElementById('view');const eb=v&&v.querySelector('.exportbar');if(eb)eb.insertAdjacentHTML('beforebegin',h);else if(v)v.insertAdjacentHTML('beforeend',h)}}}catch(e){}return r}}
+
+/* fix207: poder quitar por completo la animación de arriba (escena con reloj) y volver a ponerla */
+{const st=document.createElement('style');st.textContent='body.sceneOff .sea.rd{display:none!important}#scnRow{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:4px 0 12px;padding:10px 12px;border:1px solid var(--line);border-radius:14px}#scnRow b{flex:1;min-width:180px}';document.head.appendChild(st)}
+function scnOff(){return !!db.settings.sceneOff}
+function scnApply(){try{document.body.classList.toggle('sceneOff',scnOff())}catch(e){}}
+function scnSet(off){if(off)db.settings.sceneOff=1;else delete db.settings.sceneOff;save();scnApply();try{logA(off?'Quitó la animación de arriba':'Volvió a poner la animación de arriba')}catch(e){}render(currentPage);notify(off?'⛔ Animación quitada. Puede volver a ponerla aquí mismo.':'✅ Animación puesta de nuevo.')}
+{const _pr=postRender;postRender=function(){const r=_pr.apply(this,arguments);scnApply();try{if(currentPage==='config'&&!document.getElementById('scnRow')){const h=[...document.querySelectorAll('#view .card h2')].find(x=>/Días célebres|Decoración de temporada/.test(x.textContent));if(h){const off=scnOff();h.insertAdjacentHTML('afterend','<div id="scnRow"><b>🌊 Animación de arriba (escena, reloj y clima)<br><small class="sub" style="font-weight:400">'+(off?'Ahora está <b>quitada</b> en todo el sistema.':'Ahora se <b>muestra</b>. Si la quita, desaparece toda la escena de arriba.')+'</small></b><button class="btn small'+(off?'':' seaOn')+'" onclick="scnSet(0)">👁️ Mostrar</button><button class="btn small'+(off?' seaOn':'')+'" onclick="scnSet(1)">⛔ Quitar por completo</button></div>')}}}catch(e){}return r}}
+scnApply();
+
+/* fix208: "Ver traslado/devolución al lado" también en el Almacén (mismo ajuste que en Ventas) */
+{const st=document.createElement('style');st.textContent='#pbmA{display:flex;justify-content:flex-end;margin:0 0 8px;width:100%;flex:1 1 100%}@media(min-width:761px){body:not(.pbm) .albar{display:none!important}}#pbmA button{padding:8px 14px;font-size:14px}@media(max-width:760px){#pbmA{display:none}}';document.head.appendChild(st)}
+function pbmAlm(){try{if(currentPage!=='almacen'||innerWidth<=760||document.getElementById('pbmA'))return;const cart=document.getElementById('alCartCard');if(!cart)return;const inp=document.querySelector('#view input[placeholder^="Buscar producto"]');if(!inp)return;
+ const k=(ALM&&ALM.tab)||'out',w=k==='ret'?'devolución':k==='in'?'entrada':'traslado';const pe=inp.parentElement,host=inp.closest('.field')||(pe&&pe.id!=='view'&&/flex|grid/.test(getComputedStyle(pe).display)&&!pe.classList.contains('card')?pe:inp);
+ host.insertAdjacentHTML('beforebegin','<div id="pbmA"><button type="button" class="secondary keep" onclick="pbmToggle()">'+(pbmOn()?'🧾 Ver '+w+' al lado':'📱 Barra de '+w+' abajo')+'</button></div>')}catch(e){}}
+{const _pr=postRender;postRender=function(){const r=_pr.apply(this,arguments);setTimeout(pbmAlm,0);return r}}
 (async()=>{await bootStore();syncLoadMeta();await load();gate();if(document.readyState==='complete')syncStart();else window.addEventListener('load',()=>syncStart());setTimeout(lowCheck,3500);setTimeout(backupCheck,9000);setInterval(backupCheck,900000);setTimeout(cobroCheck,6500);setTimeout(fixedRun,4000);setInterval(fixedRun,3600000);setTimeout(resumenCheck,12000);setInterval(resumenCheck,900000);try{themeTick();setInterval(themeTick,60000)}catch(e){}setTimeout(fxApply,3000);setInterval(fxApply,10800000);setTimeout(expCheck,8500);setInterval(expCheck,900000);setTimeout(badgeCobro,2500);setInterval(badgeCobro,300000);setInterval(cobroCheck,900000);setTimeout(cbkRun,25000);setInterval(cbkRun,1800000)})();
 </script></body></html>
