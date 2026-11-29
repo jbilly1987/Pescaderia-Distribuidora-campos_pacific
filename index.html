@@ -1640,7 +1640,7 @@ async function tnAutoSync(){try{localStorage.removeItem('pesc_autosync')}catch(e
 window.addEventListener('load',()=>setTimeout(async()=>{try{if(!localStorage.getItem('pesc_autosync')||!window.firebase||typeof LIC_ON==='undefined'||!LIC_ON||!licLoad())return;fbReady();const u=await new Promise(r=>{const off=firebase.auth().onAuthStateChanged(x=>{off();r(x)})});if(u)await tnAutoSync();else localStorage.removeItem('pesc_autosync')}catch(e){}},2500));
 
 /* ===== fix45: aviso y aplicacion de actualizaciones (todos los clientes) ===== */
-const BUILD='20261129-1908';
+const BUILD='20261129-1913';
 function updBanner(v){if(document.getElementById('updBar'))return;const d=document.createElement('div');d.id='updBar';d.setAttribute('role','alert');
  d.style.cssText='position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:99999;max-width:460px;margin:0 auto;background:#0f6e8c;color:#fff;border-radius:14px;padding:12px 14px;box-shadow:0 8px 28px rgba(0,0,0,.35);font:600 14px/1.35 system-ui,sans-serif;display:flex;gap:10px;align-items:center;flex-wrap:wrap';
  d.innerHTML='<span style="flex:1;min-width:180px">🔄 Hay una versión nueva del sistema.<br><small style="font-weight:400;opacity:.9">Si tiene una venta a medias, termínela y luego actualice.</small></span><button id="updGo" style="background:#f5c20c;color:#14232d;border:0;border-radius:9px;padding:9px 14px;font:700 14px system-ui,sans-serif">Actualizar ahora</button><button id="updLater" style="background:transparent;color:#fff;border:1px solid rgba(255,255,255,.5);border-radius:9px;padding:9px 12px;font:600 13px system-ui,sans-serif">Después</button>';
@@ -3558,7 +3558,7 @@ function callUI(o){let w=document.getElementById('callUI');if(!o){if(w)w.remove(
  if(CALL.ms&&o.keepAudio){}}
 function callSt(t){const e=document.getElementById('callSt');if(e)e.textContent=t}
 async function callMic(){if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){aviso('Este aparato o navegador no permite usar el micrófono aquí.');return null}
- try{return await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:false})}catch(e){aviso('🎤 Para llamar hay que dar permiso al micrófono.\n\nCuando el navegador pregunte, toque "Permitir". Si lo negó antes: toque el candado 🔒 junto a la dirección → Permisos → Micrófono → Permitir, y vuelva a intentar.');return null}}
+ try{return await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:false})}catch(e){aviso(micWhy(e));return null}}
 function callGather(pc,ms){return new Promise(r=>{if(pc.iceGatheringState==='complete')return r();const done=()=>{if(pc.iceGatheringState==='complete'){pc.removeEventListener('icegatheringstatechange',done);r()}};pc.addEventListener('icegatheringstatechange',done);setTimeout(r,ms||2500)})}
 function callPC(){const pc=new RTCPeerConnection({iceServers:ICE});CALL.ms.getTracks().forEach(t=>pc.addTrack(t,CALL.ms));
  pc.ontrack=e=>{const a=document.getElementById('callAudio');if(a){a.srcObject=e.streams[0];const p=a.play();if(p&&p.catch)p.catch(()=>{})}};
@@ -5105,14 +5105,21 @@ document.addEventListener('scroll',e=>{const t=e.target;if(t&&t.id==='chw'&&t.sc
 async function micState(){try{if(navigator.permissions&&navigator.permissions.query){const r=await navigator.permissions.query({name:'microphone'});return r.state}}catch(e){}return 'prompt'}
 async function micAsk(silent){if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){if(!silent)aviso('Este aparato o navegador no permite usar el micrófono aquí.');return false}
  try{const s=await navigator.mediaDevices.getUserMedia({audio:true});s.getTracks().forEach(t=>t.stop());try{if('Notification' in window&&Notification.permission==='default')await Notification.requestPermission()}catch(e){}if(!silent)notify('✅ Micrófono permitido. Ya puede llamar.');micPaint();return true}
- catch(e){if(!silent)aviso('🎤 El micrófono está bloqueado para esta página.\n\nEn la PC: toque el candado 🔒 a la izquierda de la dirección → Micrófono → Permitir, y recargue la página.\n\nEn el celular o tableta: toque los 3 puntitos → Configuración → Configuración de sitios → Micrófono → busque esta página → Permitir.');micPaint();return false}}
+ catch(e){if(!silent)aviso(micWhy(e));micPaint();return false}}
 async function micPaint(){try{if(currentPage!=='mensajes')return;const st=await micState();let b=document.getElementById('micBar');const host=document.getElementById('chw');if(!host)return;
  const notif=('Notification' in window)?Notification.permission:'granted';
  if(st==='granted'&&notif!=='default'){if(b)b.remove();return}
  if(!b){b=document.createElement('div');b.id='micBar';b.style.cssText='display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 10px;padding:10px 14px;border-radius:14px;border:1px solid var(--line);background:var(--paper)';host.parentNode.insertBefore(b,host)}
- b.innerHTML='<span style="flex:1;min-width:200px">'+(st==='denied'?'🎤 El micrófono está <b>bloqueado</b>. Sin él no se puede llamar.':'🎤 Para hacer y recibir llamadas, permita el micrófono y los avisos.')+'</span><button class="tag keep" onclick="micAsk()">'+(st==='denied'?'¿Cómo lo desbloqueo?':'Permitir micrófono')+'</button>'}catch(e){}}
+ let hasMic=true;try{const dv=await navigator.mediaDevices.enumerateDevices();hasMic=dv.some(d=>d.kind==='audioinput')}catch(e){}if(!hasMic){b.innerHTML='<span style="flex:1;min-width:200px">🎤 Este aparato <b>no tiene micrófono</b> conectado. Conecte audífonos con micrófono para poder llamar.</span>';return}b.innerHTML='<span style="flex:1;min-width:200px">'+(st==='denied'?'🎤 El micrófono está <b>bloqueado</b>. Sin él no se puede llamar.':'🎤 Para hacer y recibir llamadas, permita el micrófono y los avisos.')+'</span><button class="tag keep" onclick="micAsk()">'+(st==='denied'?'¿Cómo lo desbloqueo?':'Permitir micrófono')+'</button>'}catch(e){}}
 let MIC_AUTO=0;
 document.addEventListener('pointerdown',async()=>{if(MIC_AUTO||currentPage!=='mensajes')return;MIC_AUTO=1;if(await micState()==='prompt')micAsk(true)},true);
 {const _pr=postRender;postRender=function(){const r=_pr.apply(this,arguments);if(currentPage==='mensajes')setTimeout(micPaint,0);return r}}
+
+/* fix211: decir la causa real cuando el micrófono no funciona */
+function micWhy(e){const n=(e&&e.name)||'';
+ if(n==='NotFoundError'||n==='DevicesNotFoundError'||n==='OverconstrainedError')return '🎤 Este aparato no tiene micrófono.\n\nEl sistema no encontró ningún micrófono conectado. Muchas PC de escritorio no traen uno.\n\nConecte unos audífonos con micrófono o un micrófono USB y vuelva a intentar.';
+ if(n==='NotReadableError'||n==='TrackStartError'||n==='AbortError')return '🎤 El micrófono está ocupado o apagado.\n\nCierre otros programas que lo estén usando (Zoom, WhatsApp, Meet) y revise en Windows: Configuración → Privacidad y seguridad → Micrófono → que esté activado y que «Permitir que las aplicaciones de escritorio accedan» esté encendido.';
+ if(n==='SecurityError')return '🎤 El micrófono solo funciona desde la dirección oficial del sistema (https).';
+ return '🎤 El micrófono está bloqueado para esta página.\n\nEn la PC: toque el candado 🔒 a la izquierda de la dirección → Micrófono → Permitir, y recargue la página. Revise también en Windows: Configuración → Privacidad y seguridad → Micrófono → encendido.\n\nEn el celular o tableta: los 3 puntitos → Configuración → Configuración de sitios → Micrófono → esta página → Permitir.'}
 (async()=>{await bootStore();syncLoadMeta();await load();gate();if(document.readyState==='complete')syncStart();else window.addEventListener('load',()=>syncStart());setTimeout(lowCheck,3500);setTimeout(backupCheck,9000);setInterval(backupCheck,900000);setTimeout(cobroCheck,6500);setTimeout(fixedRun,4000);setInterval(fixedRun,3600000);setTimeout(resumenCheck,12000);setInterval(resumenCheck,900000);try{themeTick();setInterval(themeTick,60000)}catch(e){}setTimeout(fxApply,3000);setInterval(fxApply,10800000);setTimeout(expCheck,8500);setInterval(expCheck,900000);setTimeout(badgeCobro,2500);setInterval(badgeCobro,300000);setInterval(cobroCheck,900000);setTimeout(cbkRun,25000);setInterval(cbkRun,1800000)})();
 </script></body></html>
