@@ -123,8 +123,8 @@ function det(l){const s=esc(l.sn);let h='<div class="det">'
  +'<div class="row" style="margin:6px 0"><button class="sm sec" onclick="avisoRenov(\''+s+'\')">Copiar aviso de renovación para el cliente</button></div>'
  +'<p class="small">Si la licencia sigue vigente, los meses se suman a la fecha actual de vencimiento; si ya venció, cuentan desde hoy.</p>'
  +'<label>Aparatos permitidos</label><div class="cnt"><button class="sm sec" onclick="mx(\''+s+'\','+(l.max-1)+')">−</button><b>'+l.max+'</b><button class="sm sec" onclick="mx(\''+s+'\','+(l.max+1)+')">+</button></div>'
- +'<label>Aparatos que lo usan</label>';
- h+=l.dev.length?l.dev.map(d=>'<div class="dev"><span>'+esc(d.name)+'<br><span class="small">'+esc(d.at?new Date(d.at).toLocaleString('es-CR'):'')+'</span></span><button class="sm sec" onclick="quitar(\''+s+'\',\''+esc(d.id)+'\')">Quitar</button></div>').join(''):'<div class="small">Ninguno todavía.</div>';
+ +'<label>Aparatos conectados ('+l.dev.length+' de '+l.max+')</label>';
+ h+=l.dev.length?l.dev.map(d=>'<div class="dev"><span>'+esc(d.name)+'<br><span class="small">'+esc(d.at?'Usado por última vez: '+new Date(d.at).toLocaleString('es-CR'):'')+'</span></span><button class="sm sec" onclick="quitar(\''+s+'\',\''+esc(d.id)+'\')">Quitar</button></div>').join(''):'<div class="small">Ninguno todavía.</div>';
  h+='<label>Cuenta de la nube</label><div class="row"><span>'+(l.owner?esc(l.owner):'<i>sin cuenta</i>')+'</span>'+(l.owner?'<button class="sm sec" onclick="liberar(\''+s+'\')">Liberar cuenta (el cliente podrá usar otro correo)</button>':'')+'</div>'
  +'<div class="row" style="margin-top:14px"><button class="sm bad" id="del_'+s+'" onclick="borrar(\''+s+'\')">Borrar licencia</button></div><p class="small">Borrar solo quita la licencia; los datos del cliente en la nube no se borran.</p></div>';return h}
 function abrir(sn){OPEN=OPEN===sn?null:sn;pintar()}
